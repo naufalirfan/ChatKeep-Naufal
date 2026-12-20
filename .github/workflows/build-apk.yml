@@ -69,5 +69,5 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_CONFIG_JSON }}
           packageName: id.my.naufalputra.chatkeep
           releaseFiles: app/build/outputs/bundle/release/*.aab
-          track: production
-          status: completed
+          tracks: internal
+          status: draft
