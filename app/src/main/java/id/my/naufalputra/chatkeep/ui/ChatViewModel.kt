@@ -55,6 +55,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun deleteMultipleThreads(threads: List<Pair<String, String>>) {
+        viewModelScope.launch {
+            chatDao.deleteMultipleThreads(threads)
+        }
+    }
+
     // === STATUS SAVER LOGIC ===
     fun loadStatuses() {
         viewModelScope.launch(Dispatchers.IO) {

@@ -36,6 +36,13 @@ interface ChatDao {
     @Query("DELETE FROM chat_messages WHERE senderName = :sender AND packageName = :pkg")
     suspend fun deleteThread(sender: String, pkg: String)
 
+    @Transaction
+    suspend fun deleteMultipleThreads(threads: List<Pair<String, String>>) {
+        threads.forEach { (sender, pkg) ->
+            deleteThread(sender, pkg)
+        }
+    }
+
     @Query("DELETE FROM chat_messages WHERE timestamp < :cutoffTimestamp")
     suspend fun deleteOlderThan(cutoffTimestamp: Long)
 }

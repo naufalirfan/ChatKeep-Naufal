@@ -9,11 +9,14 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -65,6 +68,42 @@ fun MainTabScaffold(
     val statuses by viewModel.statuses.collectAsState()
     val isLoadingStatuses by viewModel.isLoadingStatuses.collectAsState()
 
+    var selectedThreads by remember { mutableStateOf(setOf<Pair<String, String>>()) }
+    var visibleThreadKeys by remember { mutableStateOf(setOf<Pair<String, String>>()) }
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+    val isSelectionMode = currentTab == NavigationTab.CHATS && selectedThreads.isNotEmpty()
+
+    BackHandler(enabled = isSelectionMode) {
+        selectedThreads = emptySet()
+    }
+
+    if (showBatchDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showBatchDeleteConfirm = false },
+            title = { Text("Hapus ${selectedThreads.size} Percakapan?") },
+            text = {
+                Text("Semua arsip pesan dari ${selectedThreads.size} percakapan yang dipilih akan dihapus permanen.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteMultipleThreads(selectedThreads.toList())
+                        selectedThreads = emptySet()
+                        showBatchDeleteConfirm = false
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Hapus Semua")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatchDeleteConfirm = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
     // SAF Picker untuk izin baca folder .Statuses WhatsApp di Android 11+
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -79,30 +118,67 @@ fun MainTabScaffold(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("ChatKeep — Naufal", fontWeight = FontWeight.Bold)
+            if (isSelectionMode) {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    navigationIcon = {
+                        IconButton(onClick = { selectedThreads = emptySet() }) {
+                            Icon(Icons.Default.Close, contentDescription = "Batal pilih")
+                        }
+                    },
+                    title = {
                         Text(
-                            when (currentTab) {
-                                NavigationTab.CHATS -> "Arsip Percakapan & Deteksi Hapus"
-                                NavigationTab.MEDIA -> "Galeri Media Terpulihkan"
-                                NavigationTab.STATUS -> "Pengunduh Status WhatsApp"
-                                NavigationTab.SETTINGS -> "Pengaturan & Preferensi"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            "${selectedThreads.size} dipilih",
+                            fontWeight = FontWeight.Bold
                         )
-                    }
-                },
-                actions = {
-                    if (currentTab == NavigationTab.STATUS) {
-                        IconButton(onClick = { viewModel.loadStatuses() }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Muat Ulang Status")
+                    },
+                    actions = {
+                        val isAllSelected = visibleThreadKeys.isNotEmpty() && selectedThreads.containsAll(visibleThreadKeys)
+                        IconButton(onClick = {
+                            selectedThreads = if (isAllSelected) emptySet() else visibleThreadKeys
+                        }) {
+                            Icon(
+                                if (isAllSelected) Icons.Default.Deselect else Icons.Default.SelectAll,
+                                contentDescription = if (isAllSelected) "Batal pilih semua" else "Pilih semua"
+                            )
+                        }
+                        IconButton(onClick = { showBatchDeleteConfirm = true }) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Hapus terpilih",
+                                tint = MaterialTheme.colorScheme.error
+                            )
                         }
                     }
-                }
-            )
+                )
+            } else {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("ChatKeep — Naufal", fontWeight = FontWeight.Bold)
+                            Text(
+                                when (currentTab) {
+                                    NavigationTab.CHATS -> "Arsip Percakapan & Deteksi Hapus"
+                                    NavigationTab.MEDIA -> "Galeri Media Terpulihkan"
+                                    NavigationTab.STATUS -> "Pengunduh Status WhatsApp"
+                                    NavigationTab.SETTINGS -> "Pengaturan & Preferensi"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    actions = {
+                        if (currentTab == NavigationTab.STATUS) {
+                            IconButton(onClick = { viewModel.loadStatuses() }) {
+                                Icon(Icons.Default.Refresh, contentDescription = "Muat Ulang Status")
+                            }
+                        }
+                    }
+                )
+            }
         },
         bottomBar = {
             NavigationBar {
@@ -139,7 +215,13 @@ fun MainTabScaffold(
                 .padding(padding)
         ) {
             when (currentTab) {
-                NavigationTab.CHATS -> ChatListTab(messages = allMessages, onThreadClick = onThreadClick)
+                NavigationTab.CHATS -> ChatListTab(
+                    messages = allMessages,
+                    selectedThreads = selectedThreads,
+                    onSelectedThreadsChange = { selectedThreads = it },
+                    onVisibleThreadKeysChange = { visibleThreadKeys = it },
+                    onThreadClick = onThreadClick
+                )
                 NavigationTab.MEDIA -> MediaGalleryTab(mediaMessages = allMedia, onThreadClick = onThreadClick)
                 NavigationTab.STATUS -> StatusSaverTab(
                     statuses = statuses,
@@ -171,6 +253,9 @@ fun MainTabScaffold(
 @Composable
 fun ChatListTab(
     messages: List<ChatMessageEntity>,
+    selectedThreads: Set<Pair<String, String>>,
+    onSelectedThreadsChange: (Set<Pair<String, String>>) -> Unit,
+    onVisibleThreadKeysChange: (Set<Pair<String, String>>) -> Unit,
     onThreadClick: (senderName: String, packageName: String) -> Unit
 ) {
     val context = LocalContext.current
@@ -179,6 +264,7 @@ fun ChatListTab(
     var showDisclosureDialog by remember { mutableStateOf(false) }
     val isPermissionGranted = remember { isNotificationServiceEnabled(context) }
     val filters = listOf("Semua", "WhatsApp", "Instagram", "Telegram", "Dihapus")
+    val isSelectionMode = selectedThreads.isNotEmpty()
 
     if (showDisclosureDialog) {
         AlertDialog(
@@ -231,6 +317,10 @@ fun ChatListTab(
                 Quadruple(latest, deletedCount, mediaCount, list.size)
             }
             .sortedByDescending { it.first.timestamp }
+    }
+
+    LaunchedEffect(threads) {
+        onVisibleThreadKeysChange(threads.map { it.first.senderName to it.first.packageName }.toSet())
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -298,11 +388,29 @@ fun ChatListTab(
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(threads, key = { "${it.first.senderName}_${it.first.packageName}" }) { (latest, deletedCount, mediaCount, _) ->
+                    val threadKey = latest.senderName to latest.packageName
+                    val isSelected = selectedThreads.contains(threadKey)
+
                     ThreadListItem(
                         latestMessage = latest,
                         deletedCount = deletedCount,
                         mediaCount = mediaCount,
-                        onClick = { onThreadClick(latest.senderName, latest.packageName) }
+                        isSelected = isSelected,
+                        isSelectionMode = isSelectionMode,
+                        onClick = {
+                            if (isSelectionMode) {
+                                onSelectedThreadsChange(
+                                    if (isSelected) selectedThreads - threadKey else selectedThreads + threadKey
+                                )
+                            } else {
+                                onThreadClick(latest.senderName, latest.packageName)
+                            }
+                        },
+                        onLongClick = {
+                            if (!isSelected) {
+                                onSelectedThreadsChange(selectedThreads + threadKey)
+                            }
+                        }
                     )
                     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 }
@@ -313,12 +421,16 @@ fun ChatListTab(
 
 data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ThreadListItem(
     latestMessage: ChatMessageEntity,
     deletedCount: Int,
     mediaCount: Int,
-    onClick: () -> Unit
+    isSelected: Boolean,
+    isSelectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     val appBadge = when {
         latestMessage.packageName.startsWith("com.whatsapp") -> "WA"
@@ -338,10 +450,20 @@ fun ThreadListItem(
         else -> MaterialTheme.colorScheme.primary
     }
 
+    val rowBackground = if (isSelected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+    } else {
+        Color.Transparent
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .background(rowBackground)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -349,15 +471,26 @@ fun ThreadListItem(
             modifier = Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(
+                    if (isSelected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.primaryContainer
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = latestMessage.senderName.take(1).uppercase(),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
+            if (isSelected) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = "Terpilih",
+                    tint = MaterialTheme.colorScheme.onPrimary
+                )
+            } else {
+                Text(
+                    text = latestMessage.senderName.take(1).uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
         }
 
         Spacer(Modifier.width(12.dp))
@@ -415,17 +548,19 @@ fun ThreadListItem(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(4.dp))
-            Row {
-                if (deletedCount > 0) {
-                    Badge(containerColor = MaterialTheme.colorScheme.error) {
-                        Text("$deletedCount ditarik", color = MaterialTheme.colorScheme.onError)
+            if (!isSelectionMode) {
+                Spacer(Modifier.height(4.dp))
+                Row {
+                    if (deletedCount > 0) {
+                        Badge(containerColor = MaterialTheme.colorScheme.error) {
+                            Text("$deletedCount ditarik", color = MaterialTheme.colorScheme.onError)
+                        }
+                        Spacer(Modifier.width(4.dp))
                     }
-                    Spacer(Modifier.width(4.dp))
-                }
-                if (mediaCount > 0) {
-                    Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
-                        Text("$mediaCount media", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    if (mediaCount > 0) {
+                        Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+                            Text("$mediaCount media", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
                     }
                 }
             }
