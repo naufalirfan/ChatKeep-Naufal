@@ -61,12 +61,6 @@ fun ChatKeepApp(viewModel: ChatViewModel = viewModel()) {
         onResult = { /* Status izin ditangani oleh sistem */ }
     )
 
-    // 2. Permintaan Izin Media (Untuk membaca media jika diperlukan)
-    val mediaPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions(),
-        onResult = { /* Status ditangani sistem */ }
-    )
-
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val isGranted = ContextCompat.checkSelfPermission(
@@ -77,19 +71,6 @@ fun ChatKeepApp(viewModel: ChatViewModel = viewModel()) {
             if (!isGranted) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-
-            // Minta izin baca media foto & video
-            mediaPermissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.READ_MEDIA_IMAGES,
-                    Manifest.permission.READ_MEDIA_VIDEO,
-                    Manifest.permission.READ_MEDIA_AUDIO
-                )
-            )
-        } else {
-            mediaPermissionLauncher.launch(
-                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-            )
         }
     }
 

@@ -8,12 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
-    <!-- Akses Media & File untuk Pemulihan Foto/Video/Suara & Status Saver -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" tools:ignore="ScopedStorage" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- Akses folder media opsional menggunakan Storage Access Framework (SAF),
+         tidak memerlukan izin READ_MEDIA_IMAGES / READ_MEDIA_VIDEO -->
 
     <!-- Queries untuk mendeteksi paket aplikasi pesan di HP -->
     <queries>
